@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Budget Wireless · Commission Dashboard</title>
+<style>
+:root{--bg:#f4f7f5;--card:#fff;--tx:#14261b;--mu:#64756a;--ac:#0b5d2a;--ln:#e1e8e3;--bad:#b42318;--ok:#067647;--hl:#eaf5ee}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1611;--card:#16201a;--tx:#e8f0ea;--mu:#97ab9d;--ac:#4cc27a;--ln:#26352b;--bad:#f97066;--ok:#47cd89;--hl:#1b2a20}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--ac);color:#fff;padding:14px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;flex:1}header select,header button,.bar input,.bar select{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx)}
+header button{cursor:pointer}main{max-width:1400px;margin:0 auto;padding:16px 20px}
+nav{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}nav button{padding:8px 16px;border-radius:999px;border:1px solid var(--ln);background:var(--card);color:var(--tx);cursor:pointer;font:inherit}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}.kpi small{color:var(--mu)}.kpi b{display:block;font-size:22px;margin-top:2px}
+.bar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:12px}
+table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px 10px;border-bottom:1px solid var(--ln);text-align:left}
+th{font-size:12px;color:var(--mu);cursor:pointer;user-select:none;background:var(--card);position:sticky;top:0}.n{text-align:right;font-variant-numeric:tabular-nums}
+tr[data-st],tr[data-em]{cursor:pointer}tr[data-st]:hover,tr[data-em]:hover{background:var(--hl)}tr.grp td{background:var(--hl);font-weight:600}
+.mu{color:var(--mu);font-size:12px}.b{padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--ln)}.t0{background:#0b5d2a;color:#fff}.t1{background:#3f9b62;color:#fff}.t2{background:#a7d9b8;color:#0b3d1c}
+.tag{font-size:11px;padding:1px 6px;border-radius:6px;background:#fde8c8;color:#7a4a00}.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok)}
+.meter{height:6px;border-radius:3px;background:var(--ln);min-width:90px}.meter i{display:block;height:100%;border-radius:3px;background:var(--ac)}
+#rules{display:none;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:14px}#rules.on{display:block}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}fieldset{border:1px solid var(--ln);border-radius:10px}
+#rules input[type=number]{width:70px;margin:2px 4px 6px 0;padding:4px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--tx)}
+#rules label{display:block;color:var(--mu);font-size:12px}textarea{width:100%;height:90px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px}
+.empty{padding:40px;text-align:center;color:var(--mu)}
+</style></head><body>
+<header><h1>Budget Wireless · Commission Dashboard</h1>
+<select id="mo" title="Month"></select>
+<button id="up">⬆ Upload month (.xlsx)</button><input id="file" type="file" accept=".xlsx,.xlsm" multiple hidden>
+<button id="rb">⚙ Plan rules</button><button id="csv">⬇ CSV</button></header>
+<main><div id="rules"></div>
+<nav><button data-tab="store">Store Summary</button><button data-tab="emp">Employee Summary</button><button data-tab="detail">Store &amp; Employee</button></nav>
+<div id="kpi" class="kpis"></div><div id="bar" class="bar"></div><div id="out"></div></main>
+<script src="vendor/xlsx.full.min.js"></script><script src="js/engine.js"></script>
+<script>
+const E=BW,$=s=>document.querySelector(s);
+const S={months:{},cur:null,tab:'store',cfg:null,def:null,sort:{},fs:'',fe:'',last:null,res:null};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const usd=n=>(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'}),int=n=>Math.round(n||0).toLocaleString('en-US');
+const tn=i=>i>=0?'Tier '+(i+1):'—',badge=i=>`<span class="b ${i>=0?'t'+i:''}">${tn(i)}</span>`;
+const meter=(v,max)=>`<div class="meter"><i style="width:${max?Math.max(0,Math.min(100,v/max*100)):0}%"></i></div>`;
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+function table(id,cols,rows,foot){const s=S.sort[id]||{};
+ if(s.k){const c=cols.find(c=>c.k==s.k),g=r=>c.v?c.v(r):r[c.k];rows=[...rows].sort((a,b)=>{const x=g(a),y=g(b);return(typeof x=='string'?x.localeCompare(y):(x||0)-(y||0))*s.d})}
+ S.last={cols,rows};
+ return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}" data-t="${id}" data-k="${c.k}">${c.h}${s.k==c.k?(s.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${r._a||''}>${cols.map(c=>`<td class="${c.n?'n':''}">${c.f?c.f(r):esc(r[c.k])}</td>`).join('')}</tr>`).join('')}</tbody>${foot||''}</table></div>`}
+const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`;
+const money=k=>({h:'',k,n:1,f:r=>usd(r[k])});
+
+function store(R){const T=R.stores,tp=T.reduce((s,x)=>s+x.paid,0),mx=Math.max(...T.map(s=>s.paid),1);
+ const cols=[{h:'Store',k:'store',f:r=>`<b>${esc(r.store)}</b> <span class="mu">#${r.code}</span>`},
+ {h:'Plan',k:'plan',f:r=>esc(r.plan)+(r.exempt?' <span class="tag">Exempt · Tier 3 floor</span>':'')},
+ {h:'Activations',k:'acts',n:1,f:r=>int(r.acts)},
+ {h:'Act tier',k:'ta',n:1,f:r=>badge(r.ta)+(r.nextA>0?`<div class="mu">${int(r.nextA)} to ${tn(r.nextAT)}</div>`:'')},
+ {h:'Qualifying acts',k:'q',n:1,f:r=>int(r.q)},{h:'Acc. sales',k:'acc',n:1,f:r=>usd(r.acc)},
+ {h:'Acc tier',k:'tc',n:1,f:r=>badge(r.tc)+(r.nextC>0?`<div class="mu">${usd(r.nextC)} to ${tn(r.nextCT)}</div>`:'')},
+ {...money('tierPay'),h:'Tier $'},{...money('basePay'),h:'$3 acts'},{...money('accPay'),h:'Accessory $'},{...money('airPay'),h:'AirPods'},
+ {...money('paid'),h:'Payable',f:r=>`<b>${usd(r.paid)}</b>`},{...money('unpaid'),h:'Exempt (unpaid)'},
+ {h:'Share',k:'paid',f:r=>meter(r.paid,mx)}];
+ cols.forEach(c=>{if(!c.k.match(/^(store|plan)$/))c.n=c.k!='paid'||c.h!='Share'});
+ T.forEach(r=>r._a=`data-st="${esc(r.store)}"`);
+ $('#kpi').innerHTML=kpi('Total payable',usd(tp))+kpi('Stores / qualified',`${T.length} / ${T.filter(s=>s.ta>=0).length}`)+kpi('Net activations',int(R.stores.reduce((s,x)=>s+x.net,0)))+kpi('Qualifying (fee + 2nd month)',int(T.reduce((s,x)=>s+x.q,0)))+kpi('Accessory sales',usd(T.reduce((s,x)=>s+x.acc,0)))+kpi('Withheld (exempt staff)',usd(T.reduce((s,x)=>s+x.unpaid,0)));
+ return table('store',cols,T,`<tfoot><tr class="grp"><td>Total</td><td></td><td class="n">${int(T.reduce((s,x)=>s+x.acts,0))}</td><td></td><td class="n">${int(T.reduce((s,x)=>s+x.q,0))}</td><td class="n">${usd(T.reduce((s,x)=>s+x.acc,0))}</td><td></td>${['tierPay','basePay','accPay','airPay','paid','unpaid'].map(k=>`<td class="n">${usd(T.reduce((s,x)=>s+x[k],0))}</td>`).join('')}<td></td></tr></tfoot>`)}
+
+function emp(R){const q=S.fe.toLowerCase(),L=R.emps.filter(e=>e.name.toLowerCase().includes(q)),mx=Math.max(...R.emps.map(e=>e.paid),1);
+ const cols=[{h:'Employee',k:'name',f:r=>`<b>${esc(r.name)}</b>${r.exEmp?' <span class="tag">Exempt</span>':''}`},{h:'Stores',k:'nStores',n:1,f:r=>`${r.nStores} <span class="mu">${esc([...r.stores].join(', '))}</span>`},
+ {h:'Net acts',k:'net',n:1,f:r=>int(r.net)},{h:'Qualifying',k:'q',n:1,f:r=>int(r.q)},{h:'Qual. %',k:'qp',n:1,v:r=>r.net?r.q/r.net:0,f:r=>r.net?Math.round(r.q/r.net*100)+'%':'—'},
+ {h:'Acc. sales',k:'acc',n:1,f:r=>usd(r.acc)},{h:'AirPods',k:'air',n:1,f:r=>int(r.air)},{h:'Tier $',k:'tierPay',n:1,f:r=>usd(r.tierPay)},{h:'$3 acts',k:'basePay',n:1,f:r=>usd(r.basePay)},{h:'Accessory $',k:'accPay',n:1,f:r=>usd(r.accPay)},
+ {h:'Payable',k:'paid',n:1,f:r=>`<b>${usd(r.paid)}</b>`+(r.unpaid?`<div class="mu">${usd(r.gross)} withheld</div>`:'')},{h:'Share',k:'paid',f:r=>meter(r.paid,mx)}];
+ L.forEach(r=>r._a=`data-em="${esc(r.name)}"`);
+ const t=L.reduce((s,x)=>s+x.paid,0);
+ $('#kpi').innerHTML=kpi('Employees',L.length)+kpi('Total payable',usd(t))+kpi('Avg per paid employee',usd(t/Math.max(1,L.filter(e=>e.paid>0).length)))+kpi('Top earner',L.length?esc([...L].sort((a,b)=>b.paid-a.paid)[0].name):'—')+kpi('Working multiple stores',L.filter(e=>e.nStores>1).length);
+ return table('emp',cols,L)}
+
+function detail(R){const q=S.fe.toLowerCase(),rows=[];let tp=0,td=0;
+ const cols=[{h:'Employee',k:'emp'},{h:'Net acts',k:'net',n:1},{h:'Qualifying',k:'q',n:1},{h:'$3 acts',k:'nq',n:1},{h:'Tier $',k:'tierPay',n:1},{h:'$3 $',k:'basePay',n:1},{h:'Acc. sales',k:'acc',n:1},{h:'Accessory $',k:'accPay',n:1},{h:'AirPods $',k:'airPay',n:1},{h:'Payable',k:'paid',n:1},{h:'Workbook',k:'sheet',n:1},{h:'Δ',k:'d',n:1}];
+ const f=(r,b)=>`<td class="n">${b?usd(r):r}</td>`;
+ let h='';R.stores.filter(s=>!S.fs||s.store==S.fs).forEach(s=>{const L=s.lines.filter(l=>!q||l.emp.toLowerCase().includes(q));if(!L.length)return;
+  const sm=k=>L.reduce((a,l)=>a+l[k],0);tp+=sm('paid');
+  h+=`<tr class="grp"><td>${esc(s.store)} <span class="mu">${s.plan} · acts ${badge(s.ta)} · acc ${badge(s.tc)}</span></td>`+[sm('net'),sm('q'),sm('nq')].map(v=>f(v)).join('')+['tierPay','basePay'].map(k=>f(sm(k),1)).join('')+f(sm('acc'),1)+['accPay','airPay','paid','sheet'].map(k=>f(sm(k),1)).join('')+f(sm('paid')-sm('sheet'),1)+'</tr>';
+  L.forEach(l=>{const d=l.paid-l.sheet;if(Math.abs(d)>.01)td++;rows.push({...l,d});
+   h+=`<tr><td>${esc(l.emp)}${l.exEmp?' <span class="tag">Exempt</span>':''}</td>`+[l.net,l.q,l.nq].map(v=>f(v)).join('')+['tierPay','basePay'].map(k=>f(l[k],1)).join('')+f(l.acc,1)+['accPay','airPay'].map(k=>f(l[k],1)).join('')+`<td class="n"><b>${usd(l.paid)}</b></td>`+f(l.sheet,1)+`<td class="n ${Math.abs(d)>.01?'bad':'ok'}">${Math.abs(d)>.01?usd(d):'✓'}</td></tr>`})});
+ S.last={cols,rows};
+ $('#kpi').innerHTML=kpi('Payable (filtered)',usd(tp))+kpi('Rows reconciled to workbook',td?`<span class="bad">${td} differ</span>`:'<span class="ok">All match ✓</span>');
+ return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}">${c.h}</th>`).join('')}</tr></thead><tbody>${h}</tbody></table></div>`}
+
+function bar(){const R=S.res;let h='';
+ if(S.tab=='emp')h=`<input id="fe" placeholder="Search employee…" value="${esc(S.fe)}">`;
+ if(S.tab=='detail')h=`<select id="fs"><option value="">All stores</option>${R.stores.map(s=>`<option ${S.fs==s.store?'selected':''}>${esc(s.store)}</option>`).join('')}</select><input id="fe" placeholder="Search employee…" value="${esc(S.fe)}">`;
+ $('#bar').innerHTML=h}
+function draw(){if(!S.cur){$('#out').innerHTML='<div class="empty">No data yet. Click <b>Upload month (.xlsx)</b> or add a file to <code>data/</code> and list it in <code>data/manifest.json</code>.</div>';$('#kpi').innerHTML='';return}
+ S.res=E.compute(S.months[S.cur].rows,S.cfg);$('#out').innerHTML=({store,emp,detail})[S.tab](S.res)}
+function head(){$('#mo').innerHTML=Object.keys(S.months).map(m=>`<option ${m==S.cur?'selected':''}>${esc(m)}</option>`).join('');
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab==S.tab))}
+const inp=(p,v,m=1)=>`<input type="number" step="any" data-p="${p}" data-m="${m}" value="${+(v*m).toFixed(4)}">`;
+function rules(){const c=S.cfg;let h='<div class="g">';
+ for(const[p,v]of Object.entries(c.plans))h+=`<fieldset><legend>${esc(p)} goals</legend><label>Activations · Tier 1 / 2 / 3</label>${v.acts.map((x,i)=>inp(`plans.${p}.acts.${i}`,x)).join('')}<label>Accessory sales $ · Tier 1 / 2 / 3</label>${v.acc.map((x,i)=>inp(`plans.${p}.acc.${i}`,x)).join('')}</fieldset>`;
+ h+=`<fieldset><legend>Payouts</legend><label>$ per qualifying act · Tier 1 / 2 / 3</label>${c.rate.map((x,i)=>inp('rate.'+i,x)).join('')}<label>Accessory % · Tier 1 / 2 / 3</label>${c.pct.map((x,i)=>inp('pct.'+i,x,100)).join('')}<label>$ per non-qualifying act · $ per AirPod</label>${inp('base',c.base)}${inp('air',c.air)}</fieldset>`;
+ h+=`<fieldset><legend>Employees exempt from payout (one per line)</legend><textarea id="exe">${esc(c.exempt.join('\n'))}</textarea></fieldset>`;
+ const st=S.cur?[...new Set(S.months[S.cur].rows.map(r=>r.store))]:[];
+ h+=`<fieldset><legend>Stores</legend>${st.map(s=>{const x=c.stores[s]||{plan:'Plan 2',exempt:false};return `<div><select data-s="${esc(s)}" data-f="plan">${Object.keys(c.plans).map(p=>`<option ${x.plan==p?'selected':''}>${p}</option>`).join('')}</select> <label style="display:inline"><input type="checkbox" data-s="${esc(s)}" data-f="exempt" ${x.exempt?'checked':''}> exempt</label> ${esc(s)}</div>`}).join('')}</fieldset></div><p class="mu">Changes recalculate instantly and are saved in this browser. <a href="#" id="reset">Reset to workbook defaults</a></p>`;
+ $('#rules').innerHTML=h}
+function setCfg(){localStorage.setItem('bw_cfg',JSON.stringify(S.cfg))}
+function addMonth(p,name){let l=p.label;if(S.months[l]&&S.months[l].src!=name)l+=' ('+name+')';S.months[l]={...p,src:name};S.cur=l;
+ if(!S.def){S.def=clone(E.DEF);S.def.stores=p.cfg.stores;S.def.exempt=p.cfg.exempt;try{S.cfg=JSON.parse(localStorage.getItem('bw_cfg'))}catch(e){}S.cfg=S.cfg||clone(S.def)}
+ else for(const[k,v]of Object.entries(p.cfg.stores))if(!S.cfg.stores[k])S.cfg.stores[k]=v}
+async function readFile(buf,name){addMonth(E.parse(XLSX,XLSX.read(buf,{type:'array'})),name)}
+function all(){head();rules();bar();draw()}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#rb,#csv,#reset');if(!t)return;
+ if(t.dataset.tab){S.tab=t.dataset.tab;head();bar();draw()}
+ else if(t.dataset.t){const s=S.sort[t.dataset.t]||{};S.sort[t.dataset.t]={k:t.dataset.k,d:s.k==t.dataset.k?-s.d:-1};draw()}
+ else if(t.dataset.st){S.tab='detail';S.fs=t.dataset.st;S.fe='';head();bar();draw()}
+ else if(t.dataset.em){S.tab='detail';S.fs='';S.fe=t.dataset.em;head();bar();draw()}
+ else if(t.id=='up')$('#file').click();else if(t.id=='rb')$('#rules').classList.toggle('on');
+ else if(t.id=='reset'){e.preventDefault();localStorage.removeItem('bw_cfg');S.cfg=clone(S.def);rules();draw()}
+ else if(t.id=='csv'&&S.last){const{cols,rows}=S.last,v=(c,r)=>c.v?c.v(r):r[c.k],q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';
+  const txt=[cols.map(c=>q(c.h)).join(','),...rows.map(r=>cols.map(c=>{const x=v(c,r);return q(x instanceof Set?[...x].join('; '):typeof x=='object'?'':x)}).join(','))].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=`commission-${S.tab}-${S.cur}.csv`;a.click()}});
+document.addEventListener('input',e=>{if(e.target.id=='fe'){S.fe=e.target.value;draw()}});
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.id=='mo'){S.cur=t.value;all()}
+ else if(t.id=='fs'){S.fs=t.value;draw()}
+ else if(t.id=='file'){for(const f of t.files)try{await readFile(await f.arrayBuffer(),f.name)}catch(x){alert(f.name+': '+x.message)}t.value='';all()}
+ else if(t.dataset.p){const k=t.dataset.p.split('.');let o=S.cfg;k.slice(0,-1).forEach(x=>o=o[x]);o[k.at(-1)]=(+t.value||0)/t.dataset.m;setCfg();draw()}
+ else if(t.dataset.s){const s=S.cfg.stores[t.dataset.s]=S.cfg.stores[t.dataset.s]||{plan:'Plan 2',exempt:false};s[t.dataset.f]=t.dataset.f=='exempt'?t.checked:t.value;setCfg();draw()}
+ else if(t.id=='exe'){S.cfg.exempt=t.value.split('\n').map(x=>x.trim()).filter(Boolean);setCfg();draw()}});
+(async()=>{try{const m=await(await fetch('data/manifest.json')).json();for(const f of m.files)try{await readFile(await(await fetch('data/'+f)).arrayBuffer(),f)}catch(x){console.warn(f,x)}}catch(x){console.info('No manifest (opened as a local file?) – use Upload.')}all()})();
+</script></body></html>
