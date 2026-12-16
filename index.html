@@ -25,21 +25,24 @@ tr[data-st],tr[data-em]{cursor:pointer}tr[data-st]:hover,tr[data-em]:hover{backg
 #rules input[type=number]{width:70px;margin:2px 4px 6px 0;padding:4px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--tx)}
 #rules label{display:block;color:var(--mu);font-size:12px}textarea{width:100%;height:90px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px}
 .empty{padding:40px;text-align:center;color:var(--mu)}
+th{white-space:normal;min-width:95px;max-width:160px;vertical-align:bottom}td{vertical-align:top}header button:disabled{opacity:.5;cursor:not-allowed}
+tr.s td:first-child{border-left:6px solid var(--c)}tr.s td:last-child{border-right:2px solid var(--c)}tr.s.first td{border-top:2px solid var(--c)}tr.s.last td{border-bottom:2px solid var(--c)}
+.ms{position:relative}.ms summary{cursor:pointer;padding:6px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--card);list-style:none}.mp{position:absolute;z-index:5;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px;max-height:320px;overflow:auto;min-width:210px}.mp label{display:block;font-size:13px;padding:2px 0}.mp a{color:var(--ac);display:block;margin-bottom:4px}
 </style></head><body>
 <header><h1>Budget Wireless · Commission Dashboard</h1>
 <select id="mo" title="Month"></select>
 <button id="up">⬆ Upload month (.xlsx)</button><input id="file" type="file" accept=".xlsx,.xlsm" multiple hidden>
-<button id="rb">⚙ Plan rules</button><button id="csv">⬇ CSV</button></header>
+<button id="cap" title="Select a particular store or employee to enable">📷 Capture image</button><button id="rb">🔒 Plan rules (admin)</button><button id="csv">⬇ CSV</button></header>
 <main><div id="rules"></div>
 <nav><button data-tab="store">Store Summary</button><button data-tab="emp">Employee Summary</button><button data-tab="detail">Store &amp; Employee</button></nav>
 <div id="kpi" class="kpis"></div><div id="bar" class="bar"></div><div id="out"></div></main>
-<script src="vendor/xlsx.full.min.js"></script><script src="js/engine.js"></script>
+<script src="vendor/xlsx.full.min.js"></script><script src="vendor/html2canvas.min.js"></script><script src="js/engine.js"></script>
 <script>
 const E=BW,$=s=>document.querySelector(s);
-const S={months:{},cur:null,tab:'store',cfg:null,def:null,sort:{},fs:'',fe:'',last:null,res:null};
+const S={months:{},cur:null,tab:'store',cfg:null,def:null,sort:{},sel:new Set(),admin:false,fs:'',fe:'',last:null,res:null};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const usd=n=>(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'}),int=n=>Math.round(n||0).toLocaleString('en-US');
-const tn=i=>i>=0?'Tier '+(i+1):'—',badge=i=>`<span class="b ${i>=0?'t'+i:''}">${tn(i)}</span>`;
+const tn=i=>i>=0?'Tier '+(i+1):'Not qualified',badge=i=>`<span class="b ${i>=0?'t'+i:''}">${tn(i)}</span>`;
 const meter=(v,max)=>`<div class="meter"><i style="width:${max?Math.max(0,Math.min(100,v/max*100)):0}%"></i></div>`;
 const clone=o=>JSON.parse(JSON.stringify(o));
 
@@ -48,51 +51,58 @@ function table(id,cols,rows,foot){const s=S.sort[id]||{};
  S.last={cols,rows};
  return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}" data-t="${id}" data-k="${c.k}">${c.h}${s.k==c.k?(s.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${r._a||''}>${cols.map(c=>`<td class="${c.n?'n':''}">${c.f?c.f(r):esc(r[c.k])}</td>`).join('')}</tr>`).join('')}</tbody>${foot||''}</table></div>`}
 const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`;
-const money=k=>({h:'',k,n:1,f:r=>usd(r[k])});
-
-function store(R){const T=R.stores,tp=T.reduce((s,x)=>s+x.paid,0),mx=Math.max(...T.map(s=>s.paid),1);
- const cols=[{h:'Store',k:'store',f:r=>`<b>${esc(r.store)}</b> <span class="mu">#${r.code}</span>`},
- {h:'Plan',k:'plan',f:r=>esc(r.plan)+(r.exempt?' <span class="tag">Exempt · Tier 3 floor</span>':'')},
- {h:'Activations',k:'acts',n:1,f:r=>int(r.acts)},
- {h:'Act tier',k:'ta',n:1,f:r=>badge(r.ta)+(r.nextA>0?`<div class="mu">${int(r.nextA)} to ${tn(r.nextAT)}</div>`:'')},
- {h:'Qualifying acts',k:'q',n:1,f:r=>int(r.q)},{h:'Acc. sales',k:'acc',n:1,f:r=>usd(r.acc)},
- {h:'Acc tier',k:'tc',n:1,f:r=>badge(r.tc)+(r.nextC>0?`<div class="mu">${usd(r.nextC)} to ${tn(r.nextCT)}</div>`:'')},
- {...money('tierPay'),h:'Tier $'},{...money('basePay'),h:'$3 acts'},{...money('accPay'),h:'Accessory $'},{...money('airPay'),h:'AirPods'},
- {...money('paid'),h:'Payable',f:r=>`<b>${usd(r.paid)}</b>`},{...money('unpaid'),h:'Exempt (unpaid)'},
- {h:'Share',k:'paid',f:r=>meter(r.paid,mx)}];
- cols.forEach(c=>{if(!c.k.match(/^(store|plan)$/))c.n=c.k!='paid'||c.h!='Share'});
- T.forEach(r=>r._a=`data-st="${esc(r.store)}"`);
- $('#kpi').innerHTML=kpi('Total payable',usd(tp))+kpi('Stores / qualified',`${T.length} / ${T.filter(s=>s.ta>=0).length}`)+kpi('Net activations',int(R.stores.reduce((s,x)=>s+x.net,0)))+kpi('Qualifying (fee + 2nd month)',int(T.reduce((s,x)=>s+x.q,0)))+kpi('Accessory sales',usd(T.reduce((s,x)=>s+x.acc,0)))+kpi('Withheld (exempt staff)',usd(T.reduce((s,x)=>s+x.unpaid,0)));
- return table('store',cols,T,`<tfoot><tr class="grp"><td>Total</td><td></td><td class="n">${int(T.reduce((s,x)=>s+x.acts,0))}</td><td></td><td class="n">${int(T.reduce((s,x)=>s+x.q,0))}</td><td class="n">${usd(T.reduce((s,x)=>s+x.acc,0))}</td><td></td>${['tierPay','basePay','accPay','airPay','paid','unpaid'].map(k=>`<td class="n">${usd(T.reduce((s,x)=>s+x[k],0))}</td>`).join('')}<td></td></tr></tfoot>`)}
-
-function emp(R){const q=S.fe.toLowerCase(),L=R.emps.filter(e=>e.name.toLowerCase().includes(q)),mx=Math.max(...R.emps.map(e=>e.paid),1);
- const cols=[{h:'Employee',k:'name',f:r=>`<b>${esc(r.name)}</b>${r.exEmp?' <span class="tag">Exempt</span>':''}`},{h:'Stores',k:'nStores',n:1,f:r=>`${r.nStores} <span class="mu">${esc([...r.stores].join(', '))}</span>`},
- {h:'Net acts',k:'net',n:1,f:r=>int(r.net)},{h:'Qualifying',k:'q',n:1,f:r=>int(r.q)},{h:'Qual. %',k:'qp',n:1,v:r=>r.net?r.q/r.net:0,f:r=>r.net?Math.round(r.q/r.net*100)+'%':'—'},
- {h:'Acc. sales',k:'acc',n:1,f:r=>usd(r.acc)},{h:'AirPods',k:'air',n:1,f:r=>int(r.air)},{h:'Tier $',k:'tierPay',n:1,f:r=>usd(r.tierPay)},{h:'$3 acts',k:'basePay',n:1,f:r=>usd(r.basePay)},{h:'Accessory $',k:'accPay',n:1,f:r=>usd(r.accPay)},
- {h:'Payable',k:'paid',n:1,f:r=>`<b>${usd(r.paid)}</b>`+(r.unpaid?`<div class="mu">${usd(r.gross)} withheld</div>`:'')},{h:'Share',k:'paid',f:r=>meter(r.paid,mx)}];
- L.forEach(r=>r._a=`data-em="${esc(r.name)}"`);
- const t=L.reduce((s,x)=>s+x.paid,0);
+const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#0aa5a5','#c9a400','#f032e6','#7a9a01','#008080','#9a6324','#800000','#5a6bff','#e07b9a'];
+const colorOf=n=>PAL[Math.max(0,S.res.stores.findIndex(s=>s.store==n))%PAL.length],st=n=>`class="s first last" style="--c:${colorOf(n)}"`;
+const bd=x=>[].concat(x).map(badge).join(' '),tx=x=>[].concat(x).map(tn).join(' / ');
+const hint=(r,t,n,T)=>r[n]>0?`<div class="mu">${t=='u'?usd(r[n]):int(r[n])} to ${tn(r[T])}</div>`:'';
+function cols16(){const U=(h,k)=>({h,k,n:1,s:'u',f:r=>usd(r[k])}),I=(h,k)=>({h,k,n:1,s:'i',f:r=>int(r[k])});
+ return [I('Activations Count As per the EOM MTD','acts'),I('Activations Count after Cancellations','net'),I('Activations (2nd Month Bill Payments)','sec'),I('Activations (1st Month Service)','first'),I('Cancellations / Disconnects','canc'),I('Fee Collected $25 (Q) With Only 1st Month Service','nq'),I('Fee Collected $25 (Q) With 2nd Month Bill Payment','q'),
+ {h:'Activation Payout Tier',k:'ta',n:1,v:r=>tx(r.ta),f:r=>bd(r.ta)+hint(r,'i','nextA','nextAT')},U('Activation Payout @ $3','basePay'),U('Activation Payout Based on Tier','tierPay'),U('Accessory Sales','acc'),
+ {h:'Accessory Payout Tier',k:'tc',n:1,v:r=>tx(r.tc),f:r=>bd(r.tc)+hint(r,'u','nextC','nextCT')},U('Accessory Payout','accPay'),I('AirPods Sales','air'),U('Airpod SPIF','airPay'),
+ {h:'Total Commission',k:'paid',n:1,s:'u',f:r=>`<b>${usd(r.paid)}</b>`+(r.gross-r.paid>.005?`<div class="mu">${usd(r.gross)} withheld</div>`:'')}]}
+const tr=(cols,r,a='')=>`<tr ${a}>${cols.map(c=>`<td class="${c.n?'n':''}">${c.f?c.f(r):esc(r[c.k])}</td>`).join('')}</tr>`;
+function table(id,cols,rows,foot){const s=S.sort[id]||{};
+ if(s.k){const c=cols.find(c=>c.k==s.k),g=r=>c.v?c.v(r):r[c.k];rows=[...rows].sort((a,b)=>{const x=g(a),y=g(b);return(typeof x=='string'?x.localeCompare(y):(x||0)-(y||0))*s.d})}
+ S.last={cols,rows};
+ const ft=foot?`<tfoot><tr class="grp">${cols.map((c,i)=>`<td class="${c.n?'n':''}">${i==0?'Total':c.s?(c.s=='u'?usd:int)(rows.reduce((a,r)=>a+(r[c.k]||0),0)):''}</td>`).join('')}</tr></tfoot>`:'';
+ return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}" data-t="${id}" data-k="${c.k}">${c.h}${s.k==c.k?(s.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>tr(cols,r,r._a)).join('')}</tbody>${ft}</table></div>`}
+function store(R){const T=R.stores.filter(s=>!S.sel.size||S.sel.has(s.store)),sm=k=>T.reduce((a,x)=>a+x[k],0);
+ const cols=[{h:'Store',k:'store',f:r=>`<b>${esc(r.store)}</b> <span class="mu">#${r.code}</span>`},{h:'Plan',k:'plan',f:r=>esc(r.plan)+(r.exempt?' <span class="tag">Exempt · Tier 3 floor</span>':'')},...cols16()];
+ T.forEach(r=>r._a=`data-st="${esc(r.store)}" ${st(r.store)}`);
+ $('#kpi').innerHTML=kpi('Total payable',usd(sm('paid')))+kpi('Stores / qualified',`${T.length} / ${T.filter(s=>s.ta>=0).length}`)+kpi('Net activations',int(sm('net')))+kpi('Qualifying (fee + 2nd month)',int(sm('q')))+kpi('Accessory sales',usd(sm('acc')))+kpi('Withheld (exempt staff)',usd(sm('unpaid')));
+ return table('store',cols,T,1)}
+const empList=()=>{const q=S.fe.toLowerCase();return S.res.emps.filter(e=>e.name.toLowerCase().includes(q))};
+function emp(R){const L=empList();
+ const cols=[{h:'Employee',k:'name',f:r=>`<b>${esc(r.name)}</b>${r.exEmp?' <span class="tag">Exempt</span>':''}`},{h:'Stores',k:'nStores',f:r=>`${r.nStores} <span class="mu">${esc([...r.stores].join(', '))}</span>`},...cols16()];
+ L.forEach(r=>r._a=`data-em="${esc(r.name)}"`);const t=L.reduce((s,x)=>s+x.paid,0);
  $('#kpi').innerHTML=kpi('Employees',L.length)+kpi('Total payable',usd(t))+kpi('Avg per paid employee',usd(t/Math.max(1,L.filter(e=>e.paid>0).length)))+kpi('Top earner',L.length?esc([...L].sort((a,b)=>b.paid-a.paid)[0].name):'—')+kpi('Working multiple stores',L.filter(e=>e.nStores>1).length);
  return table('emp',cols,L)}
-
-function detail(R){const q=S.fe.toLowerCase(),rows=[];let tp=0,td=0;
- const cols=[{h:'Employee',k:'emp'},{h:'Net acts',k:'net',n:1},{h:'Qualifying',k:'q',n:1},{h:'$3 acts',k:'nq',n:1},{h:'Tier $',k:'tierPay',n:1},{h:'$3 $',k:'basePay',n:1},{h:'Acc. sales',k:'acc',n:1},{h:'Accessory $',k:'accPay',n:1},{h:'AirPods $',k:'airPay',n:1},{h:'Payable',k:'paid',n:1},{h:'Workbook',k:'sheet',n:1},{h:'Δ',k:'d',n:1}];
- const f=(r,b)=>`<td class="n">${b?usd(r):r}</td>`;
- let h='';R.stores.filter(s=>!S.fs||s.store==S.fs).forEach(s=>{const L=s.lines.filter(l=>!q||l.emp.toLowerCase().includes(q));if(!L.length)return;
-  const sm=k=>L.reduce((a,l)=>a+l[k],0);tp+=sm('paid');
-  h+=`<tr class="grp"><td>${esc(s.store)} <span class="mu">${s.plan} · acts ${badge(s.ta)} · acc ${badge(s.tc)}</span></td>`+[sm('net'),sm('q'),sm('nq')].map(v=>f(v)).join('')+['tierPay','basePay'].map(k=>f(sm(k),1)).join('')+f(sm('acc'),1)+['accPay','airPay','paid','sheet'].map(k=>f(sm(k),1)).join('')+f(sm('paid')-sm('sheet'),1)+'</tr>';
-  L.forEach(l=>{const d=l.paid-l.sheet;if(Math.abs(d)>.01)td++;rows.push({...l,d});
-   h+=`<tr><td>${esc(l.emp)}${l.exEmp?' <span class="tag">Exempt</span>':''}</td>`+[l.net,l.q,l.nq].map(v=>f(v)).join('')+['tierPay','basePay'].map(k=>f(l[k],1)).join('')+f(l.acc,1)+['accPay','airPay'].map(k=>f(l[k],1)).join('')+`<td class="n"><b>${usd(l.paid)}</b></td>`+f(l.sheet,1)+`<td class="n ${Math.abs(d)>.01?'bad':'ok'}">${Math.abs(d)>.01?usd(d):'✓'}</td></tr>`})});
+function detail(R){const q=S.fe.toLowerCase(),rows=[];let tp=0,bad=0,h='';
+ const cols=[{h:'Employee',k:'emp',f:r=>esc(r.emp)+(r.exEmp?' <span class="tag">Exempt</span>':'')},...cols16()];
+ R.stores.filter(s=>!S.fs||s.store==S.fs).forEach(s=>{const L=s.lines.filter(l=>!q||l.emp.toLowerCase().includes(q));if(!L.length)return;
+  const g={...s};E.K.forEach(k=>g[k]=L.reduce((a,l)=>a+l[k],0));tp+=g.paid;const c=colorOf(s.store);
+  h+=tr([{...cols[0],f:()=>`<b>${esc(s.store)}</b> <span class="mu">${s.plan}</span>`},...cols.slice(1)],g,`class="grp s first" style="--c:${c}"`);
+  L.forEach((l,i)=>{if(Math.abs(l.paid-l.sheet)>.01)bad++;rows.push(l);h+=tr(cols,l,`class="s${i==L.length-1?' last':''}" style="--c:${c}"`)})});
  S.last={cols,rows};
- $('#kpi').innerHTML=kpi('Payable (filtered)',usd(tp))+kpi('Rows reconciled to workbook',td?`<span class="bad">${td} differ</span>`:'<span class="ok">All match ✓</span>');
+ $('#kpi').innerHTML=kpi('Total Commission (filtered)',usd(tp))+kpi('Rows reconciled to workbook',bad?`<span class="bad">${bad} differ</span>`:'<span class="ok">All match ✓</span>');
  return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}">${c.h}</th>`).join('')}</tr></thead><tbody>${h}</tbody></table></div>`}
-
+const msTxt=()=>S.sel.size?(S.sel.size==1?[...S.sel][0]:S.sel.size+' stores selected'):'All stores';
+function syncMs(){document.querySelectorAll('[data-ms]').forEach(c=>c.checked=!S.sel.size||S.sel.has(c.dataset.ms));const m=$('#mss');if(m)m.textContent='Stores: '+msTxt()}
 function bar(){const R=S.res;let h='';
+ if(S.tab=='store')h=`<details class="ms"><summary id="mss">Stores: ${esc(msTxt())}</summary><div class="mp"><a href="#" id="msall">Select all</a>${R.stores.map(s=>`<label><input type="checkbox" data-ms="${esc(s.store)}" ${!S.sel.size||S.sel.has(s.store)?'checked':''}> ${esc(s.store)}</label>`).join('')}</div></details>`;
  if(S.tab=='emp')h=`<input id="fe" placeholder="Search employee…" value="${esc(S.fe)}">`;
  if(S.tab=='detail')h=`<select id="fs"><option value="">All stores</option>${R.stores.map(s=>`<option ${S.fs==s.store?'selected':''}>${esc(s.store)}</option>`).join('')}</select><input id="fe" placeholder="Search employee…" value="${esc(S.fe)}">`;
  $('#bar').innerHTML=h}
+const canCap=()=>!S.res?false:S.tab=='detail'?!!(S.fs||S.fe):S.tab=='store'?S.sel.size==1:S.fe&&empList().length==1;
+async function capture(){if(!canCap()){alert('Select a particular store or employee first (capture is disabled for all stores).');return}
+ const el=$('#out .tw'),o=el.style.overflow;el.style.overflow='visible';
+ try{const c=await html2canvas(el,{scale:2,backgroundColor:getComputedStyle(document.body).backgroundColor,width:el.scrollWidth,windowWidth:el.scrollWidth+40});
+  const a=document.createElement('a'),n=S.tab=='store'?[...S.sel][0]:S.tab=='detail'?(S.fs||S.fe):empList()[0].name;a.href=c.toDataURL('image/png');a.download=`${n.replace(/\W+/g,'-')}-${S.cur}.png`;a.click()}finally{el.style.overflow=o}}
+const PH='375dd118a2ffd874cb0b86774fb4790470e3038af597e3bea3a20aa26fc93bbc';
+async function sha(s){if(!window.crypto||!crypto.subtle){alert('Password check needs https (GitHub Pages) or localhost.');return''}return[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function unlock(){if(S.admin){$('#rules').classList.toggle('on');return}const p=prompt('Admin password');if(p==null)return;if(await sha(p)==PH){S.admin=true;rules();$('#rules').classList.add('on')}else alert('Incorrect password')}
 function draw(){if(!S.cur){$('#out').innerHTML='<div class="empty">No data yet. Click <b>Upload month (.xlsx)</b> or add a file to <code>data/</code> and list it in <code>data/manifest.json</code>.</div>';$('#kpi').innerHTML='';return}
- S.res=E.compute(S.months[S.cur].rows,S.cfg);$('#out').innerHTML=({store,emp,detail})[S.tab](S.res)}
+ S.res=E.compute(S.months[S.cur].rows,S.cfg);$('#out').innerHTML=({store,emp,detail})[S.tab](S.res);$('#cap').disabled=!canCap()}
 function head(){$('#mo').innerHTML=Object.keys(S.months).map(m=>`<option ${m==S.cur?'selected':''}>${esc(m)}</option>`).join('');
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab==S.tab))}
 const inp=(p,v,m=1)=>`<input type="number" step="any" data-p="${p}" data-m="${m}" value="${+(v*m).toFixed(4)}">`;
@@ -108,20 +118,21 @@ function addMonth(p,name){let l=p.label;if(S.months[l]&&S.months[l].src!=name)l+
  if(!S.def){S.def=clone(E.DEF);S.def.stores=p.cfg.stores;S.def.exempt=p.cfg.exempt;try{S.cfg=JSON.parse(localStorage.getItem('bw_cfg'))}catch(e){}S.cfg=S.cfg||clone(S.def)}
  else for(const[k,v]of Object.entries(p.cfg.stores))if(!S.cfg.stores[k])S.cfg.stores[k]=v}
 async function readFile(buf,name){addMonth(E.parse(XLSX,XLSX.read(buf,{type:'array'})),name)}
-function all(){head();rules();bar();draw()}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#rb,#csv,#reset');if(!t)return;
+function all(){head();if(S.admin)rules();bar();draw()}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#rb,#csv,#reset,#cap,#msall');if(!t)return;
  if(t.dataset.tab){S.tab=t.dataset.tab;head();bar();draw()}
  else if(t.dataset.t){const s=S.sort[t.dataset.t]||{};S.sort[t.dataset.t]={k:t.dataset.k,d:s.k==t.dataset.k?-s.d:-1};draw()}
  else if(t.dataset.st){S.tab='detail';S.fs=t.dataset.st;S.fe='';head();bar();draw()}
  else if(t.dataset.em){S.tab='detail';S.fs='';S.fe=t.dataset.em;head();bar();draw()}
- else if(t.id=='up')$('#file').click();else if(t.id=='rb')$('#rules').classList.toggle('on');
+ else if(t.id=='up')$('#file').click();else if(t.id=='rb')unlock();else if(t.id=='cap')capture();else if(t.id=='msall'){e.preventDefault();S.sel.clear();syncMs();draw()}
  else if(t.id=='reset'){e.preventDefault();localStorage.removeItem('bw_cfg');S.cfg=clone(S.def);rules();draw()}
  else if(t.id=='csv'&&S.last){const{cols,rows}=S.last,v=(c,r)=>c.v?c.v(r):r[c.k],q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';
   const txt=[cols.map(c=>q(c.h)).join(','),...rows.map(r=>cols.map(c=>{const x=v(c,r);return q(x instanceof Set?[...x].join('; '):typeof x=='object'?'':x)}).join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=`commission-${S.tab}-${S.cur}.csv`;a.click()}});
 document.addEventListener('input',e=>{if(e.target.id=='fe'){S.fe=e.target.value;draw()}});
 document.addEventListener('change',async e=>{const t=e.target;
- if(t.id=='mo'){S.cur=t.value;all()}
+ if(t.dataset.ms!==undefined){if(!S.sel.size)S.res.stores.forEach(s=>S.sel.add(s.store));t.checked?S.sel.add(t.dataset.ms):S.sel.delete(t.dataset.ms);if(S.sel.size==S.res.stores.length||!S.sel.size)S.sel.clear();syncMs();draw()}
+ else if(t.id=='mo'){S.cur=t.value;all()}
  else if(t.id=='fs'){S.fs=t.value;draw()}
  else if(t.id=='file'){for(const f of t.files)try{await readFile(await f.arrayBuffer(),f.name)}catch(x){alert(f.name+': '+x.message)}t.value='';all()}
  else if(t.dataset.p){const k=t.dataset.p.split('.');let o=S.cfg;k.slice(0,-1).forEach(x=>o=o[x]);o[k.at(-1)]=(+t.value||0)/t.dataset.m;setCfg();draw()}

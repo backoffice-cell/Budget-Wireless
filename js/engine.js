@@ -10,9 +10,9 @@ function parse(X,wb){
  const a=rows(X,wb.Sheets[nm]), hi=a.findIndex(r=>r.includes('Store Code'));
  if(hi<0)throw new Error('No "Store Code" header row found');
  const h=a[hi].map(c=>String(c||'').toLowerCase()), ix=re=>h.findIndex(c=>re.test(c));
- const c={code:ix(/^store code/),store:ix(/^store name/),emp:ix(/^employee/),acts:ix(/^activations count as per/),canc:ix(/^cancel/),qual:ix(/fee collected.*2nd/),acc:ix(/^accessory sales/),air:ix(/^airpods sales/),tot:ix(/^total commission/)};
+ const c={code:ix(/^store code/),store:ix(/^store name/),emp:ix(/^employee/),acts:ix(/^activations count as per/),sec:ix(/^activations \(2nd/),canc:ix(/^cancel/),qual:ix(/fee collected.*2nd/),acc:ix(/^accessory sales/),air:ix(/^airpods sales/),tot:ix(/^total commission/)};
  let label='';for(const r of a.slice(0,hi))for(const v of r)if(!label&&typeof v=='string'&&/^[A-Za-z]+-\d{4}$/.test(v.trim()))label=v.trim();
- const out=a.slice(hi+1).filter(r=>r[c.code]&&r[c.emp]).map(r=>({code:r[c.code],store:String(r[c.store]).trim(),emp:String(r[c.emp]).trim(),acts:num(r[c.acts]),canc:num(r[c.canc]),qual:num(r[c.qual]),acc:num(r[c.acc]),air:num(r[c.air]),sheet:num(r[c.tot])}));
+ const out=a.slice(hi+1).filter(r=>r[c.code]&&r[c.emp]).map(r=>({code:r[c.code],store:String(r[c.store]).trim(),emp:String(r[c.emp]).trim(),acts:num(r[c.acts]),sec:num(r[c.sec]),canc:num(r[c.canc]),qual:num(r[c.qual]),acc:num(r[c.acc]),air:num(r[c.air]),sheet:num(r[c.tot])}));
  const cfg={stores:{},exempt:[]}, pn=wb.SheetNames.find(n=>/exemption/i.test(n));
  if(pn){const b=rows(X,wb.Sheets[pn]),sh=b.findIndex(r=>r.includes('Store code'));
   if(sh>=0){const ec=b[sh].findIndex(v=>/employees list/i.test(v||''));
@@ -20,7 +20,7 @@ function parse(X,wb){
  return {label:label||'Month',rows:out,cfg}}
 const tier=(v,t)=>t.findIndex(x=>v>=x);
 const sum=(a,k)=>a.reduce((s,x)=>s+(x[k]||0),0);
-const K=['net','q','nq','acc','air','tierPay','basePay','accPay','airPay','gross','paid','sheet'];
+const K=['acts','canc','sec','first','net','q','nq','acc','air','tierPay','basePay','accPay','airPay','gross','paid','sheet'];
 function compute(data,cfg){
  const ex=new Set(cfg.exempt.map(N)),S={};
  data.forEach(r=>{const s=S[r.store]=S[r.store]||{store:r.store,code:r.code,acts:0,accS:0,lines:[]};s.acts+=r.acts;s.accS+=r.acc;s.lines.push(r)});
@@ -33,12 +33,12 @@ function compute(data,cfg){
   s.lines=s.lines.map(r=>{const net=r.acts-r.canc,nq=net-r.qual,
    tierPay=ta>=0?r.qual*cfg.rate[ta]:0,basePay=ta>=0?nq*cfg.base:0,accPay=tc>=0?r.acc*cfg.pct[tc]:0,airPay=r.air*cfg.air,
    isEx=ex.has(N(r.emp)),gross=tierPay+basePay+accPay+airPay;
-   return {...r,net,q:r.qual,nq,tierPay,basePay,accPay,airPay,gross,exEmp:isEx,paid:isEx?0:gross}});
+   return {...r,net,first:net-r.sec,ta,tc,q:r.qual,nq,tierPay,basePay,accPay,airPay,gross,exEmp:isEx,paid:isEx?0:gross}});
   K.forEach(k=>{if(k!='acc')s[k]=sum(s.lines,k)});s.acc=s.accS;s.unpaid=s.gross-s.paid;return s});
  const E={};
  stores.forEach(s=>s.lines.forEach(l=>{const k=N(l.emp),e=E[k]=E[k]||{name:nice(l.emp),stores:new Set(),exEmp:l.exEmp,lines:[]};e.stores.add(s.store);e.lines.push({...l,storeName:s.store})}));
- const emps=Object.values(E).map(e=>{K.forEach(k=>e[k]=sum(e.lines,k));e.nStores=e.stores.size;return e});
+ const emps=Object.values(E).map(e=>{K.forEach(k=>e[k]=sum(e.lines,k));e.nStores=e.stores.size;e.unpaid=e.gross-e.paid;e.ta=[...new Set(e.lines.map(l=>l.ta))];e.tc=[...new Set(e.lines.map(l=>l.tc))];return e});
  return {stores,emps,lines:stores.flatMap(s=>s.lines.map(l=>({...l,storeName:s.store})))}}
-const api={DEF,parse,compute,N};
+const api={DEF,parse,compute,N,K};
 if(typeof module!='undefined')module.exports=api;else g.BW=api;
 })(this);
