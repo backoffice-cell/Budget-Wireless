@@ -19,7 +19,8 @@ The workbook must keep the layout of `Budget Wireless Monthly Plan` (headers suc
 - Qualifying acts (fee collected + 2nd month paid) earn the tier rate ($8/$6/$4); all other net acts earn $3, only if the store hit a tier.
 - Accessory payout = employee accessory sales x tier % (20/15/10). AirPods = $3 each.
 - Exempt (new) stores are guaranteed at least Tier 3 rates. Exempt employees count toward store totals but are not paid.
-- **Plan rules** is admin-only (password prompt). Note: this is a client-side gate on a static site, so it deters casual edits but is not real security; use a private repo or a backend for that.
+- **Plan rules** is admin-only (masked password prompt). It is a client-side gate on a static site: it deters casual edits but is not real security. To change the password, replace `PH` in `index.html` with `printf "%s" "NewPass" | sha256sum`.
+- In Plan rules the admin can tick any employee to withhold payout; workbook exemptions are permanent.
 - Capture image works only when a particular store or employee is selected.
 
 Open via a web server (Pages, or `python3 -m http.server`) so `data/` can load; if opened as a local file, use Upload.

@@ -1,6 +1,6 @@
 /* Commission engine: parses the monthly workbook and applies the plan. Works in browser and Node. */
 (function(g){
-const DEF={plans:{'Plan 1':{acts:[110,85,70],acc:[5000,3750,2500]},'Plan 2':{acts:[90,70,50],acc:[4000,3000,2000]}},rate:[8,6,4],pct:[.2,.15,.1],base:3,air:3,stores:{},exempt:[]};
+const DEF={plans:{'Plan 1':{acts:[110,85,70],acc:[5000,3750,2500]},'Plan 2':{acts:[90,70,50],acc:[4000,3000,2000]}},rate:[8,6,4],pct:[.2,.15,.1],base:3,air:3,stores:{},exempt:[],withhold:[]};
 const N=s=>String(s==null?'':s).trim().replace(/\s+/g,' ').toUpperCase();
 const nice=s=>String(s).trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
 const num=v=>typeof v=='number'?v:parseFloat(v)||0;
@@ -22,7 +22,7 @@ const tier=(v,t)=>t.findIndex(x=>v>=x);
 const sum=(a,k)=>a.reduce((s,x)=>s+(x[k]||0),0);
 const K=['acts','canc','sec','first','net','q','nq','acc','air','tierPay','basePay','accPay','airPay','gross','paid','sheet'];
 function compute(data,cfg){
- const ex=new Set(cfg.exempt.map(N)),S={};
+ const ex=new Set([...cfg.exempt,...(cfg.withhold||[])].map(N)),S={};
  data.forEach(r=>{const s=S[r.store]=S[r.store]||{store:r.store,code:r.code,acts:0,accS:0,lines:[]};s.acts+=r.acts;s.accS+=r.acc;s.lines.push(r)});
  const stores=Object.values(S).map(s=>{
   const c=cfg.stores[s.store]||{plan:'Plan 2',exempt:false},p=cfg.plans[c.plan]||cfg.plans['Plan 2'];

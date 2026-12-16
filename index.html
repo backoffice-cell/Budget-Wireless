@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>Budget Wireless · Commission Dashboard</title>
-<style>
-:root{--bg:#f4f7f5;--card:#fff;--tx:#14261b;--mu:#64756a;--ac:#0b5d2a;--ln:#e1e8e3;--bad:#b42318;--ok:#067647;--hl:#eaf5ee}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1611;--card:#16201a;--tx:#e8f0ea;--mu:#97ab9d;--ac:#4cc27a;--ln:#26352b;--bad:#f97066;--ok:#47cd89;--hl:#1b2a20}}
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('bw_theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script><style>
+:root{--bg:#f4f7f5;--card:#fff;--tx:#14261b;--mu:#64756a;--ac:#0b5d2a;--ln:#e1e8e3;--bad:#b42318;--ok:#067647;--hl:#eaf5ee;color-scheme:light}
+:root[data-theme=dark]{--bg:#0e1611;--card:#16201a;--tx:#e8f0ea;--mu:#97ab9d;--ac:#4cc27a;--ln:#26352b;--bad:#f97066;--ok:#47cd89;--hl:#1b2a20;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
 header{background:var(--ac);color:#fff;padding:14px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 header h1{font-size:18px;margin:0;flex:1}header select,header button,.bar input,.bar select{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx)}
@@ -28,14 +28,21 @@ tr[data-st],tr[data-em]{cursor:pointer}tr[data-st]:hover,tr[data-em]:hover{backg
 th{white-space:normal;min-width:95px;max-width:160px;vertical-align:bottom}td{vertical-align:top}header button:disabled{opacity:.5;cursor:not-allowed}
 tr.s td:first-child{border-left:6px solid var(--c)}tr.s td:last-child{border-right:2px solid var(--c)}tr.s.first td{border-top:2px solid var(--c)}tr.s.last td{border-bottom:2px solid var(--c)}
 .ms{position:relative}.ms summary{cursor:pointer;padding:6px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--card);list-style:none}.mp{position:absolute;z-index:5;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px;max-height:320px;overflow:auto;min-width:210px}.mp label{display:block;font-size:13px;padding:2px 0}.mp a{color:var(--ac);display:block;margin-bottom:4px}
+th,th.n{text-align:center;vertical-align:middle}
+.m,.sub{height:26px;line-height:26px;white-space:nowrap;overflow:hidden}.sub{font-size:12px;color:var(--mu)}.sub b{font-weight:400}.sub .b{font-size:11px}
+#pw{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:99}#pw[hidden]{display:none}
+#pw .box{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:18px;width:320px;display:grid;gap:10px}
+#pw input{padding:8px;border-radius:8px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font:inherit}#pw .row{display:flex;gap:8px;justify-content:flex-end}
+#pw button{padding:6px 14px;border-radius:8px;border:1px solid var(--ln);background:var(--ac);color:#fff;cursor:pointer;font:inherit}#pw #pwcancel{background:var(--card);color:var(--tx)}
 </style></head><body>
 <header><h1>Budget Wireless · Commission Dashboard</h1>
 <select id="mo" title="Month"></select>
 <button id="up">⬆ Upload month (.xlsx)</button><input id="file" type="file" accept=".xlsx,.xlsm" multiple hidden>
-<button id="cap" title="Select a particular store or employee to enable">📷 Capture image</button><button id="rb">🔒 Plan rules (admin)</button><button id="csv">⬇ CSV</button></header>
+<button id="th">☀ Light mode</button><button id="cap" title="Select a particular store or employee to enable">📷 Capture image</button><button id="rb">🔒 Plan rules (admin)</button><button id="csv">⬇ CSV</button></header>
 <main><div id="rules"></div>
 <nav><button data-tab="store">Store Summary</button><button data-tab="emp">Employee Summary</button><button data-tab="detail">Store &amp; Employee</button></nav>
 <div id="kpi" class="kpis"></div><div id="bar" class="bar"></div><div id="out"></div></main>
+<div id="pw" hidden><div class="box"><b>Admin access</b><input id="pwi" type="password" autocomplete="off" placeholder="Password"><div id="pwe" class="bad"></div><div class="row"><button id="pwcancel">Cancel</button><button id="pwok">Unlock</button></div></div></div>
 <script src="vendor/xlsx.full.min.js"></script><script src="vendor/html2canvas.min.js"></script><script src="js/engine.js"></script>
 <script>
 const E=BW,$=s=>document.querySelector(s);
@@ -72,8 +79,11 @@ function store(R){const T=R.stores.filter(s=>!S.sel.size||S.sel.has(s.store)),sm
  $('#kpi').innerHTML=kpi('Total payable',usd(sm('paid')))+kpi('Stores / qualified',`${T.length} / ${T.filter(s=>s.ta>=0).length}`)+kpi('Net activations',int(sm('net')))+kpi('Qualifying (fee + 2nd month)',int(sm('q')))+kpi('Accessory sales',usd(sm('acc')))+kpi('Withheld (exempt staff)',usd(sm('unpaid')));
  return table('store',cols,T,1)}
 const empList=()=>{const q=S.fe.toLowerCase();return S.res.emps.filter(e=>e.name.toLowerCase().includes(q))};
-function emp(R){const L=empList();
- const cols=[{h:'Employee',k:'name',f:r=>`<b>${esc(r.name)}</b>${r.exEmp?' <span class="tag">Exempt</span>':''}`},{h:'Stores',k:'nStores',f:r=>`${r.nStores} <span class="mu">${esc([...r.stores].join(', '))}</span>`},...cols16()];
+function emp(R){const L=empList(),one=(f,x)=>f(x).replace(/<div class="mu">.*?<\/div>/g,'');
+ const cols=[{h:'Employee',k:'name',f:r=>`<b>${esc(r.name)}</b>${r.exEmp?' <span class="tag">Exempt</span>':''}`},...cols16()];
+ cols.forEach((c,i)=>{const f=c.f;c.f=r=>{let h=`<div class="m">${one(f,r)}</div>`;
+  if(r.nStores>1)h+=r.lines.map(l=>`<div class="sub">${i?one(f,l):esc(l.storeName)}</div>`).join('');
+  if(c.k=='paid'&&r.gross-r.paid>.005)h+=`<div class="mu">${usd(r.gross)} withheld</div>`;return h}});
  L.forEach(r=>r._a=`data-em="${esc(r.name)}"`);const t=L.reduce((s,x)=>s+x.paid,0);
  $('#kpi').innerHTML=kpi('Employees',L.length)+kpi('Total payable',usd(t))+kpi('Avg per paid employee',usd(t/Math.max(1,L.filter(e=>e.paid>0).length)))+kpi('Top earner',L.length?esc([...L].sort((a,b)=>b.paid-a.paid)[0].name):'—')+kpi('Working multiple stores',L.filter(e=>e.nStores>1).length);
  return table('emp',cols,L)}
@@ -100,31 +110,37 @@ async function capture(){if(!canCap()){alert('Select a particular store or emplo
   const a=document.createElement('a'),n=S.tab=='store'?[...S.sel][0]:S.tab=='detail'?(S.fs||S.fe):empList()[0].name;a.href=c.toDataURL('image/png');a.download=`${n.replace(/\W+/g,'-')}-${S.cur}.png`;a.click()}finally{el.style.overflow=o}}
 const PH='375dd118a2ffd874cb0b86774fb4790470e3038af597e3bea3a20aa26fc93bbc';
 async function sha(s){if(!window.crypto||!crypto.subtle){alert('Password check needs https (GitHub Pages) or localhost.');return''}return[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function unlock(){if(S.admin){$('#rules').classList.toggle('on');return}const p=prompt('Admin password');if(p==null)return;if(await sha(p)==PH){S.admin=true;rules();$('#rules').classList.add('on')}else alert('Incorrect password')}
+function askPw(err){return new Promise(res=>{const m=$('#pw'),i=$('#pwi');m.hidden=false;i.value='';$('#pwe').textContent=err||'';i.focus();
+ const done=v=>{m.hidden=true;$('#pwok').onclick=$('#pwcancel').onclick=i.onkeydown=null;res(v)};
+ $('#pwok').onclick=()=>done(i.value);$('#pwcancel').onclick=()=>done(null);i.onkeydown=e=>{if(e.key=='Enter')done(i.value);if(e.key=='Escape')done(null)}})}
+async function unlock(){if(S.admin){$('#rules').classList.toggle('on');return}let err='';
+ for(;;){const p=await askPw(err);if(p==null)return;const x=await sha(p);if(x==='')return;if(x==PH){S.admin=true;rules();$('#rules').classList.add('on');return}err='Incorrect password'}}
 function draw(){if(!S.cur){$('#out').innerHTML='<div class="empty">No data yet. Click <b>Upload month (.xlsx)</b> or add a file to <code>data/</code> and list it in <code>data/manifest.json</code>.</div>';$('#kpi').innerHTML='';return}
  S.res=E.compute(S.months[S.cur].rows,S.cfg);$('#out').innerHTML=({store,emp,detail})[S.tab](S.res);$('#cap').disabled=!canCap()}
-function head(){$('#mo').innerHTML=Object.keys(S.months).map(m=>`<option ${m==S.cur?'selected':''}>${esc(m)}</option>`).join('');
+function head(){$('#th').textContent=document.documentElement.dataset.theme=='dark'?'☀ Light mode':'🌙 Dark mode';$('#mo').innerHTML=Object.keys(S.months).map(m=>`<option ${m==S.cur?'selected':''}>${esc(m)}</option>`).join('');
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab==S.tab))}
 const inp=(p,v,m=1)=>`<input type="number" step="any" data-p="${p}" data-m="${m}" value="${+(v*m).toFixed(4)}">`;
 function rules(){const c=S.cfg;let h='<div class="g">';
  for(const[p,v]of Object.entries(c.plans))h+=`<fieldset><legend>${esc(p)} goals</legend><label>Activations · Tier 1 / 2 / 3</label>${v.acts.map((x,i)=>inp(`plans.${p}.acts.${i}`,x)).join('')}<label>Accessory sales $ · Tier 1 / 2 / 3</label>${v.acc.map((x,i)=>inp(`plans.${p}.acc.${i}`,x)).join('')}</fieldset>`;
  h+=`<fieldset><legend>Payouts</legend><label>$ per qualifying act · Tier 1 / 2 / 3</label>${c.rate.map((x,i)=>inp('rate.'+i,x)).join('')}<label>Accessory % · Tier 1 / 2 / 3</label>${c.pct.map((x,i)=>inp('pct.'+i,x,100)).join('')}<label>$ per non-qualifying act · $ per AirPod</label>${inp('base',c.base)}${inp('air',c.air)}</fieldset>`;
- h+=`<fieldset><legend>Employees exempt from payout (one per line)</legend><textarea id="exe">${esc(c.exempt.join('\n'))}</textarea></fieldset>`;
+ const perm=new Set(c.exempt.map(E.N)),wh=new Set((c.withhold||[]).map(E.N)),names=S.cur?[...new Map(S.months[S.cur].rows.map(r=>[E.N(r.emp),r.emp])).entries()].sort((a,b)=>a[0].localeCompare(b[0])):[];
+ h+=`<fieldset><legend>Employees · withhold payout</legend><div style="max-height:260px;overflow:auto">${names.map(([k,n])=>`<label style="display:block;color:var(--tx);font-size:13px"><input type="checkbox" data-w="${esc(k)}" ${perm.has(k)?'checked disabled':wh.has(k)?'checked':''}> ${esc(n)}${perm.has(k)?' <span class="tag">Permanent</span>':''}</label>`).join('')}</div><label>Tick to withhold an employee's payout. Permanent exemptions come from the workbook and can't be changed here.</label></fieldset>`;
  const st=S.cur?[...new Set(S.months[S.cur].rows.map(r=>r.store))]:[];
  h+=`<fieldset><legend>Stores</legend>${st.map(s=>{const x=c.stores[s]||{plan:'Plan 2',exempt:false};return `<div><select data-s="${esc(s)}" data-f="plan">${Object.keys(c.plans).map(p=>`<option ${x.plan==p?'selected':''}>${p}</option>`).join('')}</select> <label style="display:inline"><input type="checkbox" data-s="${esc(s)}" data-f="exempt" ${x.exempt?'checked':''}> exempt</label> ${esc(s)}</div>`}).join('')}</fieldset></div><p class="mu">Changes recalculate instantly and are saved in this browser. <a href="#" id="reset">Reset to workbook defaults</a></p>`;
  $('#rules').innerHTML=h}
 function setCfg(){localStorage.setItem('bw_cfg',JSON.stringify(S.cfg))}
 function addMonth(p,name){let l=p.label;if(S.months[l]&&S.months[l].src!=name)l+=' ('+name+')';S.months[l]={...p,src:name};S.cur=l;
  if(!S.def){S.def=clone(E.DEF);S.def.stores=p.cfg.stores;S.def.exempt=p.cfg.exempt;try{S.cfg=JSON.parse(localStorage.getItem('bw_cfg'))}catch(e){}S.cfg=S.cfg||clone(S.def)}
- else for(const[k,v]of Object.entries(p.cfg.stores))if(!S.cfg.stores[k])S.cfg.stores[k]=v}
+ else for(const[k,v]of Object.entries(p.cfg.stores))if(!S.cfg.stores[k])S.cfg.stores[k]=v;
+ S.perm=[...new Set([...(S.perm||[]),...p.cfg.exempt])];S.cfg.exempt=S.perm;S.def.exempt=S.perm;S.cfg.withhold=S.cfg.withhold||[]}
 async function readFile(buf,name){addMonth(E.parse(XLSX,XLSX.read(buf,{type:'array'})),name)}
 function all(){head();if(S.admin)rules();bar();draw()}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#rb,#csv,#reset,#cap,#msall');if(!t)return;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#rb,#csv,#reset,#cap,#msall,#th');if(!t)return;
  if(t.dataset.tab){S.tab=t.dataset.tab;head();bar();draw()}
  else if(t.dataset.t){const s=S.sort[t.dataset.t]||{};S.sort[t.dataset.t]={k:t.dataset.k,d:s.k==t.dataset.k?-s.d:-1};draw()}
  else if(t.dataset.st){S.tab='detail';S.fs=t.dataset.st;S.fe='';head();bar();draw()}
  else if(t.dataset.em){S.tab='detail';S.fs='';S.fe=t.dataset.em;head();bar();draw()}
- else if(t.id=='up')$('#file').click();else if(t.id=='rb')unlock();else if(t.id=='cap')capture();else if(t.id=='msall'){e.preventDefault();S.sel.clear();syncMs();draw()}
+ else if(t.id=='up')$('#file').click();else if(t.id=='rb')unlock();else if(t.id=='cap')capture();else if(t.id=='th'){const d=document.documentElement,n=d.dataset.theme=='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('bw_theme',n)}catch(x){}head()}else if(t.id=='msall'){e.preventDefault();S.sel.clear();syncMs();draw()}
  else if(t.id=='reset'){e.preventDefault();localStorage.removeItem('bw_cfg');S.cfg=clone(S.def);rules();draw()}
  else if(t.id=='csv'&&S.last){const{cols,rows}=S.last,v=(c,r)=>c.v?c.v(r):r[c.k],q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';
   const txt=[cols.map(c=>q(c.h)).join(','),...rows.map(r=>cols.map(c=>{const x=v(c,r);return q(x instanceof Set?[...x].join('; '):typeof x=='object'?'':x)}).join(','))].join('\n');
@@ -137,6 +153,6 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(t.id=='file'){for(const f of t.files)try{await readFile(await f.arrayBuffer(),f.name)}catch(x){alert(f.name+': '+x.message)}t.value='';all()}
  else if(t.dataset.p){const k=t.dataset.p.split('.');let o=S.cfg;k.slice(0,-1).forEach(x=>o=o[x]);o[k.at(-1)]=(+t.value||0)/t.dataset.m;setCfg();draw()}
  else if(t.dataset.s){const s=S.cfg.stores[t.dataset.s]=S.cfg.stores[t.dataset.s]||{plan:'Plan 2',exempt:false};s[t.dataset.f]=t.dataset.f=='exempt'?t.checked:t.value;setCfg();draw()}
- else if(t.id=='exe'){S.cfg.exempt=t.value.split('\n').map(x=>x.trim()).filter(Boolean);setCfg();draw()}});
+ else if(t.dataset.w!==undefined){const w=new Set(S.cfg.withhold||[]);t.checked?w.add(t.dataset.w):w.delete(t.dataset.w);S.cfg.withhold=[...w];setCfg();draw()}});
 (async()=>{try{const m=await(await fetch('data/manifest.json')).json();for(const f of m.files)try{await readFile(await(await fetch('data/'+f)).arrayBuffer(),f)}catch(x){console.warn(f,x)}}catch(x){console.info('No manifest (opened as a local file?) – use Upload.')}all()})();
 </script></body></html>
