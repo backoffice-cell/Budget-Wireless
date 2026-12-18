@@ -155,4 +155,26 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(t.dataset.s){const s=S.cfg.stores[t.dataset.s]=S.cfg.stores[t.dataset.s]||{plan:'Plan 2',exempt:false};s[t.dataset.f]=t.dataset.f=='exempt'?t.checked:t.value;setCfg();draw()}
  else if(t.dataset.w!==undefined){const w=new Set(S.cfg.withhold||[]);t.checked?w.add(t.dataset.w):w.delete(t.dataset.w);S.cfg.withhold=[...w];setCfg();draw()}});
 (async()=>{try{const m=await(await fetch('data/manifest.json')).json();for(const f of m.files)try{await readFile(await(await fetch('data/'+f)).arrayBuffer(),f)}catch(x){console.warn(f,x)}}catch(x){console.info('No manifest (opened as a local file?) – use Upload.')}all()})();
-</script></body></html>
+</script><script>
+// FIX: Force all 3 tabs to work + show Store by default
+(function(){
+  function show(tab){
+    try{
+      S.tab = tab;
+      head(); bar(); draw();
+      document.querySelectorAll('nav button').forEach(b=>{
+        b.classList.toggle('on', b.dataset.tab === tab);
+      });
+    }catch(err){ console.error(err); alert('Tab error: '+err.message); }
+  }
+  document.querySelectorAll('nav button[data-tab]').forEach(btn=>{
+    btn.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      show(btn.dataset.tab);
+    });
+  });
+  // Force Store Summary on load
+  setTimeout(()=>{ show('store'); }, 300);
+})();
+</script>
+</body></body></html>
