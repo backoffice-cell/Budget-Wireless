@@ -53,10 +53,6 @@ const tn=i=>i>=0?'Tier '+(i+1):'Not qualified',badge=i=>`<span class="b ${i>=0?'
 const meter=(v,max)=>`<div class="meter"><i style="width:${max?Math.max(0,Math.min(100,v/max*100)):0}%"></i></div>`;
 const clone=o=>JSON.parse(JSON.stringify(o));
 
-function table(id,cols,rows,foot){const s=S.sort[id]||{};
- if(s.k){const c=cols.find(c=>c.k==s.k),g=r=>c.v?c.v(r):r[c.k];rows=[...rows].sort((a,b)=>{const x=g(a),y=g(b);return(typeof x=='string'?x.localeCompare(y):(x||0)-(y||0))*s.d})}
- S.last={cols,rows};
- return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}" data-t="${id}" data-k="${c.k}">${c.h}${s.k==c.k?(s.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${r._a||''}>${cols.map(c=>`<td class="${c.n?'n':''}">${c.f?c.f(r):esc(r[c.k])}</td>`).join('')}</tr>`).join('')}</tbody>${foot||''}</table></div>`}
 const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`;
 const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#0aa5a5','#c9a400','#f032e6','#7a9a01','#008080','#9a6324','#800000','#5a6bff','#e07b9a'];
 const colorOf=n=>PAL[Math.max(0,S.res.stores.findIndex(s=>s.store==n))%PAL.length],st=n=>`class="s first last" style="--c:${colorOf(n)}"`;
@@ -98,7 +94,8 @@ function detail(R){const q=S.fe.toLowerCase(),rows=[];let tp=0,bad=0,h='';
  return `<div class="tw"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}">${c.h}</th>`).join('')}</tr></thead><tbody>${h}</tbody></table></div>`}
 const msTxt=()=>S.sel.size?(S.sel.size==1?[...S.sel][0]:S.sel.size+' stores selected'):'All stores';
 function syncMs(){document.querySelectorAll('[data-ms]').forEach(c=>c.checked=!S.sel.size||S.sel.has(c.dataset.ms));const m=$('#mss');if(m)m.textContent='Stores: '+msTxt()}
-function bar(){const R=S.res;let h='';
+const calc=()=>{S.res=S.cur?E.compute(S.months[S.cur].rows,S.cfg):null;return S.res};
+function bar(){const R=calc();if(!R){$('#bar').innerHTML='';return}let h='';
  if(S.tab=='store')h=`<details class="ms"><summary id="mss">Stores: ${esc(msTxt())}</summary><div class="mp"><a href="#" id="msall">Select all</a>${R.stores.map(s=>`<label><input type="checkbox" data-ms="${esc(s.store)}" ${!S.sel.size||S.sel.has(s.store)?'checked':''}> ${esc(s.store)}</label>`).join('')}</div></details>`;
  if(S.tab=='emp')h=`<input id="fe" placeholder="Search employee…" value="${esc(S.fe)}">`;
  if(S.tab=='detail')h=`<select id="fs"><option value="">All stores</option>${R.stores.map(s=>`<option ${S.fs==s.store?'selected':''}>${esc(s.store)}</option>`).join('')}</select><input id="fe" placeholder="Search employee…" value="${esc(S.fe)}">`;
@@ -116,7 +113,7 @@ function askPw(err){return new Promise(res=>{const m=$('#pw'),i=$('#pwi');m.hidd
 async function unlock(){if(S.admin){$('#rules').classList.toggle('on');return}let err='';
  for(;;){const p=await askPw(err);if(p==null)return;const x=await sha(p);if(x==='')return;if(x==PH){S.admin=true;rules();$('#rules').classList.add('on');return}err='Incorrect password'}}
 function draw(){if(!S.cur){$('#out').innerHTML='<div class="empty">No data yet. Click <b>Upload month (.xlsx)</b> or add a file to <code>data/</code> and list it in <code>data/manifest.json</code>.</div>';$('#kpi').innerHTML='';return}
- S.res=E.compute(S.months[S.cur].rows,S.cfg);$('#out').innerHTML=({store,emp,detail})[S.tab](S.res);$('#cap').disabled=!canCap()}
+ calc();$('#out').innerHTML=({store,emp,detail})[S.tab](S.res);$('#cap').disabled=!canCap()}
 function head(){$('#th').textContent=document.documentElement.dataset.theme=='dark'?'☀ Light mode':'🌙 Dark mode';$('#mo').innerHTML=Object.keys(S.months).map(m=>`<option ${m==S.cur?'selected':''}>${esc(m)}</option>`).join('');
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab==S.tab))}
 const inp=(p,v,m=1)=>`<input type="number" step="any" data-p="${p}" data-m="${m}" value="${+(v*m).toFixed(4)}">`;
