@@ -155,17 +155,29 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(t.dataset.s){const s=S.cfg.stores[t.dataset.s]=S.cfg.stores[t.dataset.s]||{plan:'Plan 2',exempt:false};s[t.dataset.f]=t.dataset.f=='exempt'?t.checked:t.value;setCfg();draw()}
  else if(t.dataset.w!==undefined){const w=new Set(S.cfg.withhold||[]);t.checked?w.add(t.dataset.w):w.delete(t.dataset.w);S.cfg.withhold=[...w];setCfg();draw()}});
 (async()=>{try{const m=await(await fetch('data/manifest.json')).json();for(const f of m.files)try{await readFile(await(await fetch('data/'+f)).arrayBuffer(),f)}catch(x){console.warn(f,x)}}catch(x){console.info('No manifest (opened as a local file?) – use Upload.')}all()})();
-</script><script>
-// FIX: Force all 3 tabs to work + show Store by default
+<script>
+// FIX 2: Don't crash when data not loaded yet + fix bar/draw order
 (function(){
   function show(tab){
+    S.tab = tab;
+    document.querySelectorAll('nav button').forEach(b=>{
+      b.classList.toggle('on', b.dataset.tab === tab);
+    });
+    // If data not loaded yet, just remember tab and wait
+    if(!S.cur || !S.months[S.cur]){
+      $('#out').innerHTML = '<div class="empty">Loading data...</div>';
+      return;
+    }
     try{
-      S.tab = tab;
-      head(); bar(); draw();
-      document.querySelectorAll('nav button').forEach(b=>{
-        b.classList.toggle('on', b.dataset.tab === tab);
-      });
-    }catch(err){ console.error(err); alert('Tab error: '+err.message); }
+      // draw FIRST so S.res exists, then bar
+      S.res = E.compute(S.months[S.cur].rows, S.cfg);
+      bar();
+      $('#out').innerHTML = ({store,emp,detail})[S.tab](S.res);
+      head();
+    }catch(err){
+      console.error(err);
+      $('#out').innerHTML = '<div class="empty">Error: '+err.message+'</div>';
+    }
   }
   document.querySelectorAll('nav button[data-tab]').forEach(btn=>{
     btn.addEventListener('click', function(e){
@@ -173,8 +185,12 @@ document.addEventListener('change',async e=>{const t=e.target;
       show(btn.dataset.tab);
     });
   });
-  // Force Store Summary on load
-  setTimeout(()=>{ show('store'); }, 300);
+  // Keep trying until data loads, then show Store
+  const t = setInterval(()=>{
+    if(S.cur && S.months[S.cur]){ clearInterval(t); show('store'); }
+  }, 300);
+  setTimeout(()=>clearInterval(t), 8000);
 })();
 </script>
+</body>
 </body></body></html>
