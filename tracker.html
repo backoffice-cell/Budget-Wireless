@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Login Tracker · Budget Wireless</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('bw_theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<style>
+:root{--bg:#f4f7f5;--card:#fff;--tx:#14261b;--mu:#64756a;--ac:#0b5d2a;--ln:#e1e8e3;--bad:#b42318;--ok:#067647;--hl:#eaf5ee;color-scheme:light}
+:root[data-theme=dark]{--bg:#0e1611;--card:#16201a;--tx:#e8f0ea;--mu:#97ab9d;--ac:#4cc27a;--ln:#26352b;--bad:#f97066;--ok:#47cd89;--hl:#1b2a20;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+[hidden]{display:none!important}
+header{background:var(--ac);color:#fff;padding:14px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}header h1{font-size:18px;margin:0;flex:1}
+button,input,select{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx)}button{cursor:pointer}
+main{max-width:1200px;margin:0 auto;padding:16px 20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.kpi{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}.kpi small{color:var(--mu)}.kpi b{display:block;font-size:22px}
+.f{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.f label{display:grid;gap:4px;font-size:12px;color:var(--mu)}.f .g2{display:flex;gap:6px;align-items:center}
+.tw{overflow:auto;background:var(--card);border:1px solid var(--ln);border-radius:12px;max-height:68vh}
+table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px 12px;border-bottom:1px solid var(--ln);text-align:left}th{position:sticky;top:0;background:var(--card);font-size:12px;color:var(--mu)}
+.e{padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--ln)}.e.login{background:#0b5d2a;color:#fff}.e.failed_login,.e.locked{background:var(--bad);color:#fff}.e.logout{background:#a7d9b8;color:#0b3d1c}
+.mu{color:var(--mu)}.msg{padding:40px;text-align:center}.bad{color:var(--bad)}
+</style></head><body>
+<header><h1>📋 Login Tracker</h1><span class="mu" id="tz" style="color:#fff9"></span><button id="rf">⟳ Refresh</button><label style="color:#fff;display:flex;gap:6px;align-items:center"><input type="checkbox" id="auto"> Auto-refresh</label><button id="csv">⬇ CSV</button></header>
+<main>
+<div id="msg" class="msg" hidden></div>
+<div id="ui" hidden>
+<div id="kpi" class="kpis"></div>
+<div class="f">
+ <label>User ID<select id="u"><option value="">All users</option></select></label>
+ <label>Event<select id="ev"><option value="">All events</option><option value="login">Logged in</option><option value="failed_login">Failed login</option><option value="locked">Locked out</option><option value="logout">Logged out</option><option value="view">Viewed a tab</option><option value="upload">Uploaded month</option><option value="rules">Changed rules</option><option value="users">User changes</option></select></label>
+ <label>Date from<input type="date" id="d1"></label><label>Date to<input type="date" id="d2"></label>
+ <label>Time from<input type="time" id="t1"></label><label>Time to<input type="time" id="t2"></label>
+ <label>Search<input id="q" placeholder="role or detail…"></label>
+ <span class="g2"><button id="today">Today</button><button id="week">Last 7 days</button><button id="clr">Clear</button></span>
+</div>
+<div class="tw"><table><thead><tr><th>Date</th><th>Time</th><th>User ID</th><th>Role</th><th>Event</th><th>Detail</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="mu" id="foot"></p></div>
+</main>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),API=window.BW_API||'',LIM=500;let log=[],shown=LIM,tok=null,filt=[];
+try{tok=sessionStorage.getItem('bw_token')}catch(e){}
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const NAME={login:'Logged in',failed_login:'Failed login',locked:'Locked out',logout:'Logged out',view:'Viewed tab',upload:'Uploaded month',rules:'Changed rules',users:'User changes'};
+const p2=n=>String(n).padStart(2,'0'),dkey=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,tkey=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
+$('#tz').textContent='Times shown in '+Intl.DateTimeFormat().resolvedOptions().timeZone;
+function stop(m){$('#ui').hidden=true;$('#msg').hidden=false;$('#msg').innerHTML=m}
+async function fetchLog(){
+ if(!tok)return stop('Please open the Tracker from the dashboard while signed in as <b>Backoffice</b> or <b>Admin</b>.');
+ if(!API||/PASTE/.test(API))return stop('The backend is not configured yet (edit config.js).');
+ let j;try{j=await (await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'log',token:tok})})).json()}catch(e){return stop('Cannot reach the server.')}
+ if(!j.ok)return stop(j.error=='SESSION'?'Your session has expired. Sign in again on the dashboard, then reopen the Tracker.':'<span class="bad">'+esc(j.error)+'</span>');
+ log=j.log.map(r=>{const d=new Date(r.t);return{...r,d,date:dkey(d),time:tkey(d)}}).filter(r=>!isNaN(r.d));
+ $('#msg').hidden=true;$('#ui').hidden=false;
+ const cur=$('#u').value,ids=[...new Set(log.map(r=>r.id))].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+ $('#u').innerHTML='<option value="">All users</option>'+ids.map(i=>`<option ${i==cur?'selected':''}>${esc(i)}</option>`).join('');apply()}
+function apply(reset){if(reset)shown=LIM;
+ const u=$('#u').value,ev=$('#ev').value,d1=$('#d1').value,d2=$('#d2').value,t1=$('#t1').value,t2=$('#t2').value,q=$('#q').value.toLowerCase();
+ filt=log.filter(r=>(!u||r.id==u)&&(!ev||r.ev==ev)&&(!d1||r.date>=d1)&&(!d2||r.date<=d2)&&(!t1||r.time>=t1)&&(!t2||r.time<=t2)&&(!q||(r.role+' '+r.detail+' '+r.id).toLowerCase().includes(q)));
+ const ok=filt.filter(r=>r.ev=='login'),bad=filt.filter(r=>r.ev=='failed_login'||r.ev=='locked');
+ $('#kpi').innerHTML=[['Events (filtered)',filt.length],['Successful logins',ok.length],['Failed attempts',bad.length],['Unique users',new Set(ok.map(r=>r.id)).size],['Last activity',filt[0]?filt[0].d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'—']].map(([l,v])=>`<div class="kpi"><small>${l}</small><b>${typeof v=='number'?v:`<span style="font-size:15px">${esc(v)}</span>`}</b></div>`).join('');
+ $('#rows').innerHTML=filt.slice(0,shown).map(r=>`<tr><td>${r.d.toLocaleDateString([],{year:'numeric',month:'short',day:'2-digit',weekday:'short'})}</td><td>${r.d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</td><td><b>${esc(r.id)}</b></td><td>${esc(r.role)}</td><td><span class="e ${esc(r.ev)}">${esc(NAME[r.ev]||r.ev)}</span></td><td class="mu">${esc(r.detail)}</td></tr>`).join('')||'<tr><td colspan="6" class="mu" style="text-align:center;padding:30px">No activity matches these filters.</td></tr>';
+ $('#foot').innerHTML=filt.length>shown?`Showing ${shown} of ${filt.length}. <a href="#" id="more">Show more</a>`:`Showing ${filt.length} of ${log.length} recorded events (most recent 20,000 kept).`}
+document.addEventListener('input',e=>{if(e.target.closest('.f'))apply(1)});
+document.addEventListener('click',e=>{const t=e.target;
+ if(t.id=='more'){e.preventDefault();shown+=LIM;apply()}
+ else if(t.id=='rf')fetchLog();
+ else if(t.id=='clr'){document.querySelectorAll('.f input,.f select').forEach(x=>x.value='');apply(1)}
+ else if(t.id=='today'){$('#d1').value=$('#d2').value=dkey(new Date());apply(1)}
+ else if(t.id=='week'){const d=new Date();d.setDate(d.getDate()-6);$('#d1').value=dkey(d);$('#d2').value=dkey(new Date());apply(1)}
+ else if(t.id=='csv'){const q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';const txt=['Date,Time,User ID,Role,Event,Detail',...filt.map(r=>[r.date,r.d.toLocaleTimeString(),r.id,r.role,NAME[r.ev]||r.ev,r.detail].map(q).join(','))].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download='login-tracker.csv';a.click()}});
+let timer;$('#auto').addEventListener('change',e=>{clearInterval(timer);if(e.target.checked)timer=setInterval(fetchLog,60000)});
+fetchLog();
+</script></body></html>

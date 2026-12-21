@@ -35,10 +35,10 @@ function compute(data,cfg){
    isEx=ex.has(N(r.emp)),gross=tierPay+basePay+accPay+airPay;
    return {...r,net,first:net-r.sec,ta,tc,q:r.qual,nq,tierPay,basePay,accPay,airPay,gross,exEmp:isEx,paid:isEx?0:gross}});
   K.forEach(k=>{if(k!='acc')s[k]=sum(s.lines,k)});s.acc=s.accS;s.unpaid=s.gross-s.paid;return s});
- const E={};
- stores.forEach(s=>s.lines.forEach(l=>{const k=N(l.emp),e=E[k]=E[k]||{name:nice(l.emp),stores:new Set(),exEmp:l.exEmp,lines:[]};e.stores.add(s.store);e.lines.push({...l,storeName:s.store})}));
- const emps=Object.values(E).map(e=>{K.forEach(k=>e[k]=sum(e.lines,k));e.nStores=e.stores.size;e.unpaid=e.gross-e.paid;e.ta=[...new Set(e.lines.map(l=>l.ta))];e.tc=[...new Set(e.lines.map(l=>l.tc))];return e});
- return {stores,emps,lines:stores.flatMap(s=>s.lines.map(l=>({...l,storeName:s.store})))}}
-const api={DEF,parse,compute,N,K};
+ return {stores,emps:buildEmps(stores),lines:stores.flatMap(s=>s.lines.map(l=>({...l,storeName:s.store})))}}
+function buildEmps(stores){const E={};
+ stores.forEach(s=>s.lines.forEach(l=>{const k=N(l.emp),e=E[k]=E[k]||{name:nice(l.emp),stores:[],exEmp:l.exEmp,lines:[]};if(!e.stores.includes(s.store))e.stores.push(s.store);e.lines.push({...l,storeName:s.store})}));
+ return Object.values(E).map(e=>{K.forEach(k=>e[k]=sum(e.lines,k));e.nStores=e.stores.length;e.unpaid=e.gross-e.paid;e.ta=[...new Set(e.lines.map(l=>l.ta))];e.tc=[...new Set(e.lines.map(l=>l.tc))];return e})}
+const api={DEF,parse,compute,buildEmps,N,K};
 if(typeof module!='undefined')module.exports=api;else g.BW=api;
 })(this);
