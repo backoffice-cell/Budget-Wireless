@@ -60,7 +60,7 @@ th,th.n{text-align:center;vertical-align:middle}
 <div id="app" hidden>
 <header><h1>Budget Wireless · Commission Dashboard</h1><span id="who"></span>
 <select id="mo" title="Month"></select>
-<button id="up" class="adm-only">⬆ Upload month (.xlsx)</button><input id="file" type="file" accept=".xlsx,.xlsm" hidden>
+<button id="up" class="adm-only">⬆ Upload month (.xlsx)</button><button id="dm" class="adm-only">🗑 Delete month</button><input id="file" type="file" accept=".xlsx,.xlsm" hidden>
 <button id="th">☀ Light mode</button><button id="cap" title="Select a particular store or employee to enable">📷 Capture image</button><button id="rb" class="adm-only">⚙ Plan rules</button><button id="usr" class="adm-only">👥 Users</button><button id="tk" class="bo-only">📋 Tracker</button><button id="csv">⬇ CSV</button><button id="lo">Sign out</button></header>
 <main><div id="rules"></div><div id="users"></div>
 <nav><button data-tab="store">Store Summary</button><button data-tab="emp">Employee Summary</button><button data-tab="detail">Store &amp; Employee</button></nav>
@@ -199,12 +199,13 @@ async function importUsers(f){const list=parseUsers(XLSX,XLSX.read(await f.array
 
 function all(){head();if($('#rules').classList.contains('on'))rules();bar();draw()}
 function go(tab){if(!S.tabs.includes(tab))return;S.tab=tab;head();bar();draw();api('track',{detail:tab}).catch(()=>{})}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#rb,#usr,#tk,#lo,#csv,#reset,#cap,#msall,#th,#th2,[data-del],#ubtn');if(!t)return;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],th[data-t],tr[data-st],tr[data-em],#up,#dm,#rb,#usr,#tk,#lo,#csv,#reset,#cap,#msall,#th,#th2,[data-del],#ubtn');if(!t)return;
  if(t.dataset.tab)go(t.dataset.tab);
  else if(t.dataset.t){const s=S.sort[t.dataset.t]||{};S.sort[t.dataset.t]={k:t.dataset.k,d:s.k==t.dataset.k?-s.d:-1};draw()}
  else if(t.dataset.st){S.fs=t.dataset.st;S.fe='';go('detail')}
  else if(t.dataset.em){S.fs='';S.fe=t.dataset.em;go('detail')}
  else if(t.id=='up')$('#file').click();
+ else if(t.id=='dm'){if(S.cur&&confirm(`Permanently delete ${S.cur}? Stores and employees will no longer see it. Re-upload the workbook to restore it.`))api('deleteMonth',{month:S.cur}).then(()=>load()).catch(x=>alert(x.message))}
  else if(t.id=='rb'){const r=$('#rules');r.classList.toggle('on');if(r.classList.contains('on'))rules()}
  else if(t.id=='usr')usersPanel();
  else if(t.id=='tk')window.open('tracker.html','bw_tracker');

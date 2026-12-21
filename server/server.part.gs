@@ -42,6 +42,7 @@ function kvSet_(key, obj) {
   do { rows.push([key, p++, 'J' + j.slice((p - 1) * 40000, p * 40000)]); } while (p * 40000 < j.length);
   s.getRange(s.getLastRow() + 1, 1, rows.length, 3).setValues(rows);
 }
+function kvDel_(key) { var s = sh_('Store', ['Key', 'Part', 'Json']), v = s.getDataRange().getValues(); for (var i = v.length - 1; i >= 1; i--) if (v[i][0] === key) s.deleteRow(i + 1); }
 function months_() {
   var v = sh_('Store', ['Key', 'Part', 'Json']).getDataRange().getValues(), seen = {}, out = [];
   for (var i = 1; i < v.length; i++) { var k = String(v[i][0]); if (k.indexOf('month:') === 0 && !seen[k]) { seen[k] = 1; out.push(k.slice(6)); } }
@@ -99,6 +100,7 @@ function route_(q) {
     case 'track': if (['store', 'emp', 'detail'].indexOf(q.detail) >= 0) log_(u.id, u.role, 'view', q.detail); return { ok: true };
     case 'data': return data_(u, q);
     case 'saveMonth': need_(u, FULL); return withLock_(function () { return saveMonth_(u, q); });
+    case 'deleteMonth': need_(u, FULL); return withLock_(function () { var m = String(q.month || ''); if (months_().indexOf(m) < 0) fail_('No such month'); kvDel_('month:' + m); log_(u.id, u.role, 'delete_month', m); return { ok: true }; });
     case 'saveConfig': need_(u, FULL); return withLock_(function () { return saveConfig_(u, q); });
     case 'listUsers': need_(u, FULL); return { ok: true, users: users_().map(pub_) };
     case 'importUsers': need_(u, FULL); return withLock_(function () { return importUsers_(u, q); });

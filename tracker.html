@@ -25,7 +25,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px 1
 <div id="kpi" class="kpis"></div>
 <div class="f">
  <label>User ID<select id="u"><option value="">All users</option></select></label>
- <label>Event<select id="ev"><option value="">All events</option><option value="login">Logged in</option><option value="failed_login">Failed login</option><option value="locked">Locked out</option><option value="logout">Logged out</option><option value="view">Viewed a tab</option><option value="upload">Uploaded month</option><option value="rules">Changed rules</option><option value="users">User changes</option></select></label>
+ <label>Event<select id="ev"><option value="">All events</option><option value="login">Logged in</option><option value="failed_login">Failed login</option><option value="locked">Locked out</option><option value="logout">Logged out</option><option value="view">Viewed a tab</option><option value="upload">Uploaded month</option><option value="delete_month">Deleted month</option><option value="rules">Changed rules</option><option value="users">User changes</option></select></label>
  <label>Date from<input type="date" id="d1"></label><label>Date to<input type="date" id="d2"></label>
  <label>Time from<input type="time" id="t1"></label><label>Time to<input type="time" id="t2"></label>
  <label>Search<input id="q" placeholder="role or detail…"></label>
@@ -39,7 +39,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px 1
 const $=s=>document.querySelector(s),API=window.BW_API||'',LIM=500;let log=[],shown=LIM,tok=null,filt=[];
 try{tok=sessionStorage.getItem('bw_token')}catch(e){}
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const NAME={login:'Logged in',failed_login:'Failed login',locked:'Locked out',logout:'Logged out',view:'Viewed tab',upload:'Uploaded month',rules:'Changed rules',users:'User changes'};
+const NAME={login:'Logged in',failed_login:'Failed login',locked:'Locked out',logout:'Logged out',view:'Viewed tab',upload:'Uploaded month',delete_month:'Deleted month',rules:'Changed rules',users:'User changes'};
 const p2=n=>String(n).padStart(2,'0'),dkey=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,tkey=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
 $('#tz').textContent='Times shown in '+Intl.DateTimeFormat().resolvedOptions().timeZone;
 function stop(m){$('#ui').hidden=true;$('#msg').hidden=false;$('#msg').innerHTML=m}
