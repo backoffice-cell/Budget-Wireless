@@ -1,6 +1,6 @@
 /* Commission engine: parses the monthly workbook and applies the plan. Works in browser and Node. */
 (function(g){
-const DEF={plans:{'Plan 1':{acts:[110,85,70],acc:[5000,3750,2500]},'Plan 2':{acts:[90,70,50],acc:[4000,3000,2000]}},rate:[8,6,4],pct:[.2,.15,.1],base:3,air:3,stores:{},exempt:[],withhold:[]};
+const DEF={plans:{'Plan 1':{acts:[110,85,70],acc:[5000,3750,2500]},'Plan 2':{acts:[90,70,50],acc:[4000,3000,2000]}},rate:[8,6,4],pct:[.2,.15,.1],base:3,air:3,stores:{},exempt:[],withhold:[],hidden:[]};
 const N=s=>String(s==null?'':s).trim().replace(/\s+/g,' ').toUpperCase();
 const nice=s=>String(s).trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
 const num=v=>typeof v=='number'?v:parseFloat(v)||0;
@@ -36,9 +36,14 @@ function compute(data,cfg){
    return {...r,net,first:net-r.sec,ta,tc,q:r.qual,nq,tierPay,basePay,accPay,airPay,gross,exEmp:isEx,paid:isEx?0:gross}});
   K.forEach(k=>{if(k!='acc')s[k]=sum(s.lines,k)});s.acc=s.accS;s.unpaid=s.gross-s.paid;return s});
  return {stores,emps:buildEmps(stores),lines:stores.flatMap(s=>s.lines.map(l=>({...l,storeName:s.store})))}}
+function maskRes(res,hidden){const h=new Set((hidden||[]).map(N));if(!h.size||!res)return res;
+ // hidden employees are removed from every list; store aggregates (s.paid, s.acc ...) were computed earlier and still include them
+ (res.stores||[]).forEach(s=>{s.lines=s.lines.filter(l=>!h.has(N(l.emp)))});
+ res.emps=(res.emps||[]).filter(e=>!h.has(N(e.name)));
+ res.lines=(res.lines||[]).filter(l=>!h.has(N(l.emp)));return res}
 function buildEmps(stores){const E={};
  stores.forEach(s=>s.lines.forEach(l=>{const k=N(l.emp),e=E[k]=E[k]||{name:nice(l.emp),stores:[],exEmp:l.exEmp,lines:[]};if(!e.stores.includes(s.store))e.stores.push(s.store);e.lines.push({...l,storeName:s.store})}));
  return Object.values(E).map(e=>{K.forEach(k=>e[k]=sum(e.lines,k));e.nStores=e.stores.length;e.unpaid=e.gross-e.paid;e.ta=[...new Set(e.lines.map(l=>l.ta))];e.tc=[...new Set(e.lines.map(l=>l.tc))];return e})}
-const api={DEF,parse,compute,buildEmps,N,K};
+const api={DEF,parse,compute,buildEmps,maskRes,N,K};
 if(typeof module!='undefined')module.exports=api;else g.BW=api;
 })(this);
